@@ -86,7 +86,7 @@ function updateUnreadNotificationCount(notifications) {
 async function renderRecommendations() {
   const host = document.querySelector("#recommended-workers");
   try {
-    const workers = await getRecommendedWorkers({ location: getSavedLocation(), limit: 6 });
+    const workers = await getRecommendedWorkers({ browseAll:true, limit:6 });
     renderRecommendedWorkers(host, workers);
   } catch (error) {
     console.error("[customer dashboard] Could not load recommended workers.", error);

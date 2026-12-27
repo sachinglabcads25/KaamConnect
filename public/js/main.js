@@ -10,14 +10,7 @@ const popularNames = ["Electrician", "Plumber", "Carpenter", "AC Technician", "H
 
 function navigateToCategory(category) {
   addSearchHistory(category.name);
-  const location = getSavedLocation();
-  const params = new URLSearchParams({
-    category: category.id,
-    category_name: category.name,
-    city: location.city || "Mathura",
-    locality: location.locality || "",
-    pincode: location.pincode || ""
-  });
+  const params = new URLSearchParams({category: category.id, category_name: category.name});
   window.location.href = `pages/customer/search-workers.html?${params.toString()}`;
 }
 
@@ -84,7 +77,7 @@ async function initialize() {
   initLocation();
   const savedLocation = getSavedLocation();
   const heroLocation = document.querySelector("#hero-location-label");
-  if (heroLocation) heroLocation.textContent = savedLocation.city || "Mathura";
+  if (heroLocation) heroLocation.textContent = formatLocation(savedLocation);
   await loadCategories();
   document.querySelector("#view-all-services")?.addEventListener("click", (event) => {
     const expanded = event.currentTarget.dataset.expanded !== "true";

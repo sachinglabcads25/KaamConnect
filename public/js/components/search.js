@@ -89,9 +89,14 @@ export function initSearch(categories, onSelect) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const term = input.value.trim();
+    if (!term) {
+      window.location.href = "/pages/customer/search-workers.html";
+      return;
+    }
     const exact = categories.find((category) => normalize(category.name) === normalize(term));
     const match = exact || categories.find((category) => matches(category, term));
     if (match) onSelect(match);
+    else window.location.href = "/pages/customer/search-workers.html?q=" + encodeURIComponent(term);
   });
   document.querySelectorAll("[data-category-name]").forEach((button) => {
     button.addEventListener("click", () => {

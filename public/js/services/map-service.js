@@ -27,7 +27,8 @@ export function loadLeaflet() {
       link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = new URL("../../vendor/leaflet/leaflet.css", import.meta.url).href;
-      link.integrity = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
+      // Same bundled Leaflet CSS with LF (Netlify) or CRLF (Windows).
+      link.integrity = "sha256-M3v8pcq9A7OYFbJwD+vis7ft9VkhxZzUn4jssyghIwM= sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
       link.crossOrigin = "anonymous";
       link.dataset.kaamLeaflet = "true";
     }

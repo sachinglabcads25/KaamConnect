@@ -323,11 +323,16 @@ async function useCurrentLocation() {
   }
 }
 
-function toggleMapSelection() {
+async function toggleMapSelection() {
   const button = document.querySelector("#select-map-location");
-  const isActive = button.classList.toggle("active");
-  button.setAttribute("aria-pressed", String(isActive));
-  setMapStatus(isActive ? message("mapSelect") : message("mapSuccess"));
+  button.classList.add("active");
+  button.setAttribute("aria-pressed", "true");
+  document.querySelector(".area-map-frame").scrollIntoView({block:"center", behavior:"smooth"});
+  if (!document.querySelector("#area-map-failure").hidden) await retryMap();
+  else await initMap();
+  if (!areaMap) return;
+  requestAnimationFrame(invalidateMapSize);
+  setMapStatus(message("mapSelect"));
 }
 
 async function searchAreas(event) {

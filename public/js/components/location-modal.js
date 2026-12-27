@@ -9,6 +9,7 @@ let map;
 let selectedMarker;
 let accuracyCircle;
 let pendingLocation;
+let choice = 0;
 let mapResizeObserver;
 let searchRequest = 0;
 let mapTileLayer;
@@ -20,8 +21,7 @@ let mapInitializationPromise;
 function ensureModalMarkup() {
   if (document.querySelector("#location-modal")) return;
   if (!document.querySelector('link[href*="location.css"]')) {
-    const css = document.querySelector("script[type='module']")?.src || "";
-    const publicBase = css.includes("/pages/") ? "../../css/location.css" : "css/location.css";
+    const publicBase = new URL("../../css/location.css", import.meta.url).href;
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = publicBase;
@@ -51,13 +51,13 @@ function ensureModalMarkup() {
   document.body.appendChild(wrapper);
 }
 
-export function openLocationModal() {
+export function openLocationModal(point) {
   ensureModalMarkup();
   const backdrop = document.querySelector("#location-modal-backdrop");
   const modal = document.querySelector("#location-modal");
   if (!backdrop || !modal) return;
   const saved = getSavedLocation();
-  pendingLocation = null;
+  ++choice; pendingLocation = null;
   if (selectedMarker) {
     selectedMarker.remove();
     selectedMarker = null;
@@ -67,18 +67,27 @@ export function openLocationModal() {
     accuracyCircle = null;
   }
   document.querySelector("#location-address-line").value = "";
-  document.querySelector("#location-city").value = saved.city || "Mathura";
+  document.querySelector("#location-city").value = saved.city || "";
   document.querySelector("#location-locality").value = saved.locality || "";
   document.querySelector("#location-district").value = saved.district || "";
-  document.querySelector("#location-state").value = saved.state || "Uttar Pradesh";
+  document.querySelector("#location-state").value = saved.state || "";
   document.querySelector("#location-pincode").value = saved.pincode || "";
   backdrop.hidden = false;
   modal.hidden = false;
   document.body.classList.add("modal-open");
-  initializeMap();
+  if (isValidCoordinate(saved.latitude, saved.longitude)) pendingLocation = {...saved};
+  if (isValidCoordinate(point?.latitude,point?.longitude)) {
+    pendingLocation = {latitude:point.latitude,longitude:point.longitude,source:"gps"};
+    for (const key of ["city","state","district","locality","pincode"]) document.querySelector("#location-"+key).value = "";
+  }
+  initializeMap().then(() => {
+    if (map && pendingLocation?.latitude != null && !selectedMarker)
+      showLocationMapPoint(pendingLocation.latitude, pendingLocation.longitude, window.L);
+  });
 }
 
 export function closeLocationModal() {
+  ++choice;
   document.querySelector("#location-modal-backdrop").hidden = true;
   document.querySelector("#location-modal").hidden = true;
   document.body.classList.remove("modal-open");
@@ -176,6 +185,10 @@ async function loadLocationMap() {
 
 async function selectMapPoint(latitude, longitude, L, accuracy) {
   if (!isValidCoordinate(latitude, longitude)) return;
+  const current = ++choice;
+  for (const key of ["city", "state", "locality", "district", "address-line", "pincode"]) {
+    document.querySelector("#location-" + key).value = "";
+  }
   latitude = Number(latitude);
   longitude = Number(longitude);
   pendingLocation = { latitude, longitude, accuracy: accuracy || null, source: "map" };
@@ -184,6 +197,7 @@ async function selectMapPoint(latitude, longitude, L, accuracy) {
   if (status) status.textContent = "Identifying this location...";
   try {
     const reverse = await reverseGeocode(latitude, longitude);
+    if (current !== choice) return;
     pendingLocation = { ...reverse, latitude, longitude, accuracy: accuracy || null, source: "map" };
     if (reverse.city) document.querySelector("#location-city").value = reverse.city;
     if (reverse.locality) document.querySelector("#location-locality").value = reverse.locality;
@@ -195,6 +209,7 @@ async function selectMapPoint(latitude, longitude, L, accuracy) {
       ? `Location detected successfully. GPS accuracy: about ${Math.round(accuracy)} metres.`
       : "Location selected. Review and confirm to save.";
   } catch (error) {
+    if (current !== choice) return;
     console.error("Reverse geocoding failed for the selected location", error);
     pendingLocation = { latitude, longitude, accuracy: accuracy || null, source: "map" };
     if (status) status.textContent = "Could not identify this location. Enter city and PIN code manually.";
@@ -264,7 +279,7 @@ export function initLocationModal() {
     const locality = document.querySelector("#location-locality").value.trim();
     const pincode = document.querySelector("#location-pincode").value.trim();
     const status = document.querySelector("#location-status");
-    if (!city) {
+    if (!city && !(document.querySelector("#worker-filter-form") && isValidCoordinate(pendingLocation?.latitude, pendingLocation?.longitude))) {
       if (status) status.textContent = "Please enter a city.";
       return;
     }
@@ -300,14 +315,16 @@ export function initLocationModal() {
       return;
     }
     if (status) status.textContent = "Requesting location permission...";
+    const gpsRequest = ++choice;
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (gpsRequest !== choice) return;
         if (position.coords.accuracy > 1000 && status) status.textContent = "Low accuracy location detected. Please adjust the pin.";
         void selectMapPoint(position.coords.latitude, position.coords.longitude, window.L, position.coords.accuracy);
         if (!map) void initializeMap();
       },
       (error) => {
-        if (!status) return;
+        if (gpsRequest !== choice || !status) return;
         if (error.code === error.PERMISSION_DENIED) status.textContent = "Permission denied. Enter your location manually.";
         else if (error.code === error.TIMEOUT) status.textContent = "Location request timed out. Try again or enter manually.";
         else status.textContent = "Location unavailable. Enter it manually.";
@@ -333,7 +350,7 @@ export function initLocationModal() {
         button.setAttribute("role", "listitem");
         button.textContent = result.name;
         button.addEventListener("click", async () => {
-          pendingLocation = { ...result, source: "search" };
+          ++choice; pendingLocation = { ...result, source: "search" };
           document.querySelector("#location-address-line").value = result.addressLine || "";
           document.querySelector("#location-city").value = result.city || "";
           document.querySelector("#location-locality").value = result.locality || "";
@@ -362,7 +379,7 @@ export function initLocationModal() {
 
   document.querySelectorAll("[data-location-quick]").forEach((button) => {
     button.addEventListener("click", () => {
-      pendingLocation = null;
+      ++choice; pendingLocation = null;
       document.querySelector("#location-city").value = "Mathura";
       document.querySelector("#location-locality").value = button.dataset.locationQuick;
       document.querySelector("#location-address-line").value = "";
@@ -384,7 +401,7 @@ export function initLocationModal() {
       button.type = "button";
       button.textContent = `${address.address_line}, ${address.city}${address.is_default ? " (Default)" : ""}`;
       button.addEventListener("click", () => {
-        pendingLocation = {
+        ++choice; pendingLocation = {
           city: address.city,
           locality: address.landmark || "",
           pincode: address.pincode,
@@ -412,7 +429,7 @@ export function updateLocationLabels(location) {
   const hero = document.querySelector("#hero-location-label");
   const nav = document.querySelector("#nav-location-label");
   const customer = document.querySelector("#customer-location span");
-  if (hero) hero.textContent = location.city || "Mathura";
+  if (hero) hero.textContent = location.city || "Choose location";
   if (nav) nav.textContent = formatLocation(location);
   if (customer) customer.textContent = formatLocation(location);
 }

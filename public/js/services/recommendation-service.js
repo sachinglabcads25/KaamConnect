@@ -4,24 +4,30 @@ import { getPlatformAverageRating, rankWorkers } from "../utils/worker-ranking.j
 export async function getWorkerDiscoveryData() {
   const { requireSupabase } = await import("../auth/session.js");
   const client = requireSupabase();
-  const { data: workers, error: workersError } = await client
-    .from("worker_public_discovery")
+  // Read all visible rows, even when the server caps page sizes.
+  async function pages(query) {
+    const rows = [];
+    for (;;) {
+      const {data, error} = await query().order("id").range(rows.length, rows.length + 499);
+      if (error) throw error;
+      if (!data?.length) return rows;
+      rows.push(...data);
+      if (data.length < 500) return rows;
+    }
+  }
+  const workers = await pages(() => client.from("worker_public_discovery")
     .select("id,display_name,bio,experience_years,hourly_rate,visiting_charge,service_radius_km,availability_status,verification_status,average_rating,review_count")
-    .eq("verification_status", "approved");
-  if (workersError) throw workersError;
-  if (!workers?.length) return [];
-
-  const workerIds = workers.map((worker) => worker.id);
-  const [servicesResult, areasResult] = await Promise.all([
-    client.from("worker_services")
-      .select("id,worker_id,price,category_id,service_categories(name)")
-      .in("worker_id", workerIds),
-    client.from("worker_service_areas")
-      .select("worker_id,city,locality,pincode,latitude,longitude")
-      .in("worker_id", workerIds)
-  ]);
-  if (servicesResult.error) throw servicesResult.error;
-  if (areasResult.error) throw areasResult.error;
+    .eq("verification_status", "approved"));
+  const servicesResult = {data: []}, areasResult = {data: []};
+  for (let i=0; i<workers.length; i+=80) {
+    const ids = workers.slice(i,i+80).map(w => w.id);
+    const [services, areas] = await Promise.all([
+      pages(() => client.from("worker_services").select("id,worker_id,price,category_id,service_categories(name)").in("worker_id",ids)),
+      pages(() => client.from("worker_service_areas").select("id,worker_id,city,locality,pincode,latitude,longitude").in("worker_id",ids))
+    ]);
+    servicesResult.data.push(...services);
+    areasResult.data.push(...areas);
+  }
 
   const servicesByWorker = new Map();
   (servicesResult.data || []).forEach((service) => {
@@ -62,7 +68,9 @@ export function getEligibleWorkers(workers, options = {}) {
     );
     if (!matchingServices.length) return [];
 
-    const locationMatch = workerMatchesLocation(worker, options.location, radius);
+    const locationMatch = options.browseAll
+      ? {matches:true, distance:null, matchType:"global"}
+      : workerMatchesLocation(worker, options.location, radius);
     if (!locationMatch.matches) return [];
 
     return [{
@@ -81,9 +89,19 @@ export function getEligibleWorkers(workers, options = {}) {
 export async function getRecommendedWorkers(options = {}) {
   const discoveryWorkers = await getWorkerDiscoveryData();
   const eligibleWorkers = getEligibleWorkers(discoveryWorkers, options);
+  if (options.browseAll) return shuffleWorkers(eligibleWorkers).slice(0, options.limit ?? 6);
   const platformAverageRating = getPlatformAverageRating(
     discoveryWorkers,
     options.neutralPriorRating ?? 3
   );
   return rankWorkers(eligibleWorkers, { ...options, platformAverageRating }).slice(0, options.limit ?? 6);
+}
+
+export function shuffleWorkers(workers) {
+  const copy = workers.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i+1));
+    [copy[i],copy[j]] = [copy[j],copy[i]];
+  }
+  return copy;
 }

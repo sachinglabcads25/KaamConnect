@@ -8,10 +8,10 @@ export function getSavedLocation() {
     if (saved && typeof saved.city === "string") return saved;
   } catch (_) {}
   return {
-    city: "Mathura",
+    city: "",
     locality: "",
     pincode: "",
-    state: "Uttar Pradesh",
+    state: "",
     latitude: null,
     longitude: null
   };
@@ -27,7 +27,7 @@ export function saveLocation(location) {
     locality: String(location.locality || "").trim(),
     district: String(location.district || "").trim(),
     pincode: String(location.pincode || "").trim(),
-    state: String(location.state || "Uttar Pradesh").trim(),
+    state: String(location.state || "").trim(),
     latitude: hasCoordinates ? Number(location.latitude) : null,
     longitude: hasCoordinates ? Number(location.longitude) : null,
     source: location.source || "manual"
@@ -38,5 +38,5 @@ export function saveLocation(location) {
 }
 
 export function formatLocation(location) {
-  return [location.locality, location.city, location.state].filter(Boolean).join(", ");
+  return [location.locality, location.city, location.state].filter(Boolean).join(", ") || (document.documentElement.lang === "hi" ? "स्थान चुनें" : "Choose location");
 }

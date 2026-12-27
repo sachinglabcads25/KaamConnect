@@ -8,7 +8,6 @@ import { openModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { initLocationModal, openLocationModal } from "../components/location-modal.js";
 import { isValidIndianPincode, validationMessage } from "../utils/validation.js";
-import { translateText } from "../utils/i18n.js?v=2";
 
 const auth = await requireRole(["customer"]);
 if (auth) initialize(auth);
@@ -36,15 +35,24 @@ async function render(auth) {
     host.querySelectorAll(".address-card").forEach((card) => {
       const address = addresses.find((item) => item.id === card.dataset.id);
       card.querySelector(".edit-address").addEventListener("click", () => openAddress(auth, address));
-      card.querySelector(".delete-address").addEventListener("click", async () => {
-        if (!confirm(translateText("Delete this address?"))) return;
+      const remove = card.querySelector(".delete-address");
+      remove.addEventListener("click", async () => {
+        const hi = document.documentElement.lang.startsWith("hi");
+        if (remove.disabled || !confirm(hi
+          ? "यह पता हटाएँ? बुकिंग से जुड़े पते का रिकॉर्ड रहेगा।"
+          : "Remove this saved address? Existing bookings will keep their address.")) return;
+        remove.disabled = true;
         try {
           await deleteAddress(address.id);
-          showToast("Address deleted");
+          document.querySelector("#saved-location-list")?.replaceChildren();
+          window.dispatchEvent(new Event("kc-address-list-changed"));
           await render(auth);
+          showToast(hi ? "पता हटा दिया गया।" : "Saved address removed.");
         } catch (error) {
-          console.error("Could not delete address", error);
-          showToast(error.message || "Address is in use or could not be deleted", "error");
+          console.error("Could not remove address", error.code);
+          remove.disabled = false;
+          if (error.code === "P0002") await render(auth);
+          showToast(hi ? "पता नहीं हट सका। सूची रीफ़्रेश करें।" : "Could not remove address. Refresh the list and retry.", "error");
         }
       });
     });
@@ -94,6 +102,7 @@ function openAddress(auth, address) {
       document.removeEventListener("kaam-location-picked", onLocationPicked);
       locationPickedHandler = null;
       document.querySelector("#modal-backdrop").hidden = true;
+      window.dispatchEvent(new Event("kc-address-list-changed"));
       showToast("Address saved");
       await render(auth);
     } catch (error) {

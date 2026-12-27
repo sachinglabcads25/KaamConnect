@@ -96,6 +96,9 @@ function renderServices(services, state) {
 async function renderAddresses(state) {
   const select = document.querySelector("#booking-address");
   state.addresses = await getAddresses(authUserId(state)).catch(() => state.addresses);
+  if (!state.addresses.some(item => item.id === state.addressId)) {
+    state.addressId = state.addresses.find(item => item.is_default)?.id || state.addresses[0]?.id || null;
+  }
   select.innerHTML = state.addresses.map((address) =>
     `<option value="${address.id}" ${address.id === state.addressId ? "selected" : ""}>${escapeText([address.address_line, address.landmark, address.city, address.state, address.pincode].filter(Boolean).join(", "))}</option>`
   ).join("");

@@ -389,11 +389,14 @@ export function initLocationModal() {
 
   const saved = getSavedLocation();
   updateLocationLabels(saved);
-  getCurrentUser().then(async (user) => {
+  let listVersion = 0;
+  function reloadAddresses() {
+    const version = ++listVersion;
+    getCurrentUser().then(async (user) => {
     if (!user) return;
     const addresses = await     getAddresses(user.id).catch(() => []);
     const host = document.querySelector("#saved-location-list");
-    if (!host) return;
+    if (!host || version !== listVersion) return;
     host.replaceChildren();
     if (!addresses.length) return;
     addresses.slice(0, 5).forEach((address) => {
@@ -421,7 +424,10 @@ export function initLocationModal() {
       });
       host.appendChild(button);
     });
-  }).catch(() => {});
+    }).catch(() => {});
+  }
+  window.addEventListener("kc-address-list-changed", reloadAddresses);
+  reloadAddresses();
   window.addEventListener("kaam-location-change", (event) => updateLocationLabels(event.detail));
 }
 

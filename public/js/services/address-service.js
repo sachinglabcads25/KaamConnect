@@ -7,6 +7,7 @@ export async function getAddresses(userId) {
     .from("addresses")
     .select("id,address_line,landmark,city,state,pincode,latitude,longitude,is_default")
     .eq("user_id", userId)
+    .is("archived_at", null)
     .order("is_default", { ascending: false });
   if (error) throw error;
   return data || [];
@@ -38,6 +39,7 @@ export async function saveAddress(address) {
     const { data, error } = await client.from("addresses")
       .update(payload)
       .eq("id", address.id)
+      .is("archived_at", null)
       .eq("user_id", authData.user.id)
       .select()
       .maybeSingle();
@@ -64,6 +66,10 @@ async function clearOtherDefaultAddresses(client, userId, addressId) {
 }
 
 export async function deleteAddress(addressId) {
-  const { error } = await requireSupabase().from("addresses").delete().eq("id", addressId);
+  const { data, error } = await requireSupabase().rpc("kc_remove_saved_address", {
+    p_address_id: addressId
+  });
   if (error) throw error;
+  if (data !== "deleted" && data !== "archived") throw new Error("Address removal was not confirmed.");
+  return data;
 }
